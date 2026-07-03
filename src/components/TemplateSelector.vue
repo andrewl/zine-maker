@@ -19,18 +19,6 @@
         </div>
 
         <div class="templates-column">
-          <div v-if="showSamplesOnboarding" class="samples-onboarding">
-            <h4>Start from a ready-made sample</h4>
-            <div class="samples-grid">
-              <div class="sample-card" v-for="s in sampleCards" :key="s.id">
-                <div class="sample-meta">
-                  <div class="name">{{ s.name }}</div>
-                  <div class="desc">{{ s.description }}</div>
-                </div>
-                <button class="btn" @click="createFromSample(s.id)">Create from sample</button>
-              </div>
-            </div>
-          </div>
 
           <label for="projectName" class="field-label">Project name</label>
           <div class="name-row">
