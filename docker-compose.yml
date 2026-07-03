@@ -1,0 +1,14 @@
+services:
+  zine-maker:
+    build: .
+    container_name: zine-maker
+    ports:
+      - 3000:3000
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: npm start
+    environment:
+      - PORT=3000
+    stdin_open: true
+    tty: true

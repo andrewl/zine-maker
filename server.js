@@ -26,7 +26,12 @@ const MIME_TYPES = {
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
 
+function canWriteResponse(res) {
+  return !res.headersSent && !res.writableEnded;
+}
+
 function sendJson(res, statusCode, payload) {
+  if (!canWriteResponse(res)) return;
   res.writeHead(statusCode, JSON_HEADERS);
   res.end(JSON.stringify(payload));
 }
@@ -208,10 +213,32 @@ async function streamFile(res, filePath) {
 
   return new Promise((resolvePromise, rejectPromise) => {
     const stream = createReadStream(filePath);
-    stream.on('error', rejectPromise);
-    res.writeHead(200, { 'content-type': contentType });
-    stream.pipe(res);
-    stream.on('end', () => resolvePromise(undefined));
+    let settled = false;
+
+    function fail(error) {
+      if (settled) return;
+      settled = true;
+      rejectPromise(error);
+    }
+
+    function done() {
+      if (settled) return;
+      settled = true;
+      resolvePromise(undefined);
+    }
+
+    stream.on('error', fail);
+    stream.on('open', () => {
+      if (!canWriteResponse(res)) {
+        fail(new Error('Response already sent'));
+        return;
+      }
+      res.writeHead(200, { 'content-type': contentType });
+      stream.pipe(res);
+    });
+    stream.on('end', done);
+    res.on('close', done);
+    res.on('error', fail);
   });
 }
 
@@ -238,7 +265,15 @@ async function serveStatic(res, pathname) {
   }
 
   const indexPath = join(DIST_DIR, 'index.html');
-  await streamFile(res, indexPath);
+  try {
+    await streamFile(res, indexPath);
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+      sendError(res, 503, 'Frontend build is missing. Run npm run build.');
+      return;
+    }
+    throw error;
+  }
 }
 
 await ensureDataDir();
@@ -256,6 +291,9 @@ const server = createServer(async (req, res) => {
 
     await serveStatic(res, url.pathname);
   } catch (error) {
+    if (!canWriteResponse(res)) {
+      return;
+    }
     if (error instanceof SyntaxError) {
       sendError(res, 400, 'Invalid JSON payload');
       return;

@@ -10,8 +10,6 @@ export interface RssFeed {
 // Preferred CORS proxy
 export const corsProxy: string | null = 'https://corsproxy.io/?url=';
 
-import { pirateLiveFeeds, piratePlaylistFeed } from './pirateStations';
-
 export const rssFeeds: RssFeed[] = [
 ];
 

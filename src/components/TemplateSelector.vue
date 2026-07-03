@@ -113,14 +113,6 @@ function createProject(): void {
   }
 }
 
-async function createFromSample(id: string) {
-  const { createSample } = await import('@/utils/sampleZines');
-  const project = await createSample(id);
-  if (!project) return;
-  projectStore.loadProject(project);
-  uiStore.hideTemplateSelector();
-}
-
 function generateName(): string {
   const left = ['Zesty','Noisy','Quiet','Feral','Lucky','Neon','Paper','Stencil','Grainy','Raster'];
   const right = ['Zine','Pamphlet','Fold','Run','Press','Print','Booklet','Sheet','Stack','Saddle'];
