@@ -20,8 +20,8 @@
     <div v-if="uiStore.showStorageNotice" class="notice-overlay" @click.self="uiStore.closeStorageNotice()">
       <div class="notice">
         <h3>About Your Projects</h3>
-        <p>Your projects are saved in your browser (IndexedDB/localStorage). They are not stored in the cloud.</p>
-        <p>A browser reset or clearing site data will remove local projects. Consider exporting regularly.</p>
+        <p>Your projects are saved on this server filesystem, not in cloud storage.</p>
+        <p>Export your projects regularly so you can move or recover them easily.</p>
         <button class="header-button header-button--red" @click="uiStore.closeStorageNotice()">Got it</button>
       </div>
     </div>

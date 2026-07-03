@@ -1,12 +1,12 @@
 import { openDB } from 'idb';
+import { getAllProjects, loadProject, saveProject } from '@/utils/persistence';
 
 const DB_NAME = 'ZineMakerDB';
 const ASSETS = 'assets';
-const PROJECTS = 'projects';
 
 export async function exportAll(): Promise<any> {
+  const projects = await getAllProjects();
   const db = await openDB(DB_NAME, 2);
-  const projects = await db.getAll(PROJECTS);
   const assets = await db.getAll(ASSETS);
   // Convert File objects in assets to base64 for portability
   const serializedAssets = await Promise.all(
@@ -22,13 +22,12 @@ export async function exportAll(): Promise<any> {
 
 export async function importAll(payload: any): Promise<void> {
   const db = await openDB(DB_NAME, 2);
-  const txP = db.transaction(PROJECTS, 'readwrite');
   const txA = db.transaction(ASSETS, 'readwrite');
   // Clear existing stores? We will append to avoid destructive overwrite
   const projects = Array.isArray(payload?.projects) ? payload.projects : [];
   const assets = Array.isArray(payload?.assets) ? payload.assets : [];
   for (const p of projects) {
-    await (txP.store as any).put(p);
+    await saveProject(p);
   }
   for (const a of assets) {
     const f = a?.file;
@@ -39,14 +38,15 @@ export async function importAll(payload: any): Promise<void> {
       await (txA.store as any).put(a);
     }
   }
-  await txP.done; await txA.done;
+  await txA.done;
 }
 
 // Export a single project and only the assets it uses
 export async function exportProjectById(projectId: string): Promise<any> {
-  const db = await openDB(DB_NAME, 2);
-  const project: any = await db.get(PROJECTS, projectId);
+  const project = await loadProject(projectId);
   if (!project) throw new Error('Project not found');
+
+  const db = await openDB(DB_NAME, 2);
 
   // Collect unique asset ids referenced by the project (image contents)
   const assetIds = new Set<number>();
@@ -78,12 +78,10 @@ export async function exportProjectById(projectId: string): Promise<any> {
 
 // Import a single project (and optional serialized assets)
 export async function importProject(payload: any): Promise<void> {
-  const db = await openDB(DB_NAME, 2);
-  const txP = db.transaction(PROJECTS, 'readwrite');
-  await (txP.store as any).put(payload.project);
-  await txP.done;
+  await saveProject(payload.project);
 
   if (Array.isArray(payload.assets) && payload.assets.length) {
+    const db = await openDB(DB_NAME, 2);
     const txA = db.transaction(ASSETS, 'readwrite');
     for (const a of payload.assets) {
       const f = a?.file;
@@ -116,5 +114,4 @@ function dataUrlToFile(dataUrl: string, filename: string): File {
   while (n--) u8arr[n] = bstr.charCodeAt(n);
   return new File([u8arr], filename, { type: mime });
 }
-
 

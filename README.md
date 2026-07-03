@@ -28,7 +28,7 @@ Create printable zines directly in your browser with this professional design to
 - **Layers panel**: reorder, lock, toggle visibility, group/ungroup
 - **Templates & imposition**: quarter‑fold (slit zine), half‑fold, booklet (multi‑sheet) with front/back sides
 - **Export**: hi‑res PNG sides and multi‑page PDF (jsPDF)
-- **Persistence**: IndexedDB projects/assets + Projects modal
+- **Persistence**: Node server API + filesystem documents, IndexedDB assets
 - **Mobile responsive**: Touch-optimized interface with collapsible panels
 - **Theming**: CSS custom properties and dark mode
 
@@ -37,7 +37,7 @@ Create printable zines directly in your browser with this professional design to
 - **Framework**: Vue 3 + Vite + TypeScript
 - **Canvas**: Konva.js + vue-konva
 - **State**: Pinia
-- **Persistence**: idb (IndexedDB)
+- **Persistence**: Node.js HTTP server + filesystem storage (+ idb for browser assets)
 - **PDF**: jsPDF
 - **Utilities**: @vueuse/core, lodash-es, lucide-vue-next
 
@@ -57,6 +57,7 @@ Production build:
 
 ```bash
 npm run build
+npm start
 ```
 
 ## Documentation
@@ -100,7 +101,8 @@ src/
 ├── composables/
 │   └── useZineExport.ts           # Imposition + PNG/PDF export
 ├── utils/
-│   └── persistence.ts             # IndexedDB with idb
+│   └── persistence.ts             # Server-backed project persistence
+├── server.js                      # Node HTTP server (API + static files)
 ├── styles/
 │   └── themes.css                 # Theme tokens
 └── types/index.ts                 # Core types
@@ -120,4 +122,3 @@ See docs/08-contributing.md.
 ## License
 
 MIT
-

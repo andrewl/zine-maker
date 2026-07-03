@@ -1,123 +1,91 @@
-import { openDB, type IDBPDatabase } from 'idb';
 import type { ZineProject } from '@/types';
 
-const DB_NAME = 'ZineMakerDB';
-const PROJECTS_STORE_NAME = 'projects';
+const DOCUMENTS_API_PATH = '/api/documents';
 const LAST_PROJECT_ID_KEY = 'lastOpenProjectId';
 
-let db: IDBPDatabase | null = null;
+type PersistedProject = Omit<ZineProject, 'createdAt' | 'modifiedAt'> & {
+  createdAt: string;
+  modifiedAt: string;
+};
 
-async function getDb(): Promise<IDBPDatabase> {
-  if (db) return db;
+function toPersistedProject(project: ZineProject): PersistedProject {
+  return JSON.parse(JSON.stringify(project, (_key, value) => {
+    if (value instanceof Date) return value.toISOString();
+    return value;
+  })) as PersistedProject;
+}
 
-  db = await openDB(DB_NAME, 2, {
-    upgrade(database, oldVersion) {
-      if (oldVersion < 1) {
-        if (!database.objectStoreNames.contains('assets')) {
-          database.createObjectStore('assets', { keyPath: 'id', autoIncrement: true });
-        }
-      }
-      if (oldVersion < 2) {
-        if (!database.objectStoreNames.contains(PROJECTS_STORE_NAME)) {
-          database.createObjectStore(PROJECTS_STORE_NAME, { keyPath: 'id' });
-        }
-      }
-    },
-  });
-  return db;
+function reviveProject(project: PersistedProject): ZineProject {
+  const revived = {
+    ...project,
+    createdAt: new Date(project.createdAt),
+    modifiedAt: new Date(project.modifiedAt),
+  } as ZineProject;
+
+  if (!revived.formatVersion) {
+    revived.formatVersion = 2;
+  }
+
+  return revived;
+}
+
+async function assertResponseOk(response: Response): Promise<void> {
+  if (response.ok) return;
+
+  const text = await response.text();
+  if (text) {
+    throw new Error(text);
+  }
+  throw new Error(`Request failed with ${response.status}`);
 }
 
 export async function saveProject(project: ZineProject): Promise<void> {
-  const db = await getDb();
-  const tx = db.transaction(PROJECTS_STORE_NAME, 'readwrite');
-
-  // Serialize to plain JSON to avoid DataCloneError from proxies or complex instances
-  const plain = JSON.parse(JSON.stringify(project, (_key, value) => {
-    if (value instanceof Date) return value.toISOString();
-    return value;
-  }));
-
-  await tx.store.put(plain);
-  await tx.done;
+  const serialized = toPersistedProject(project);
+  const response = await fetch(DOCUMENTS_API_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(serialized),
+  });
+  await assertResponseOk(response);
   await saveLastOpenProjectId(project.id);
 }
 
 export async function loadProject(id: string): Promise<ZineProject | undefined> {
-  const db = await getDb();
-  const raw: any = await db.get(PROJECTS_STORE_NAME, id);
-  if (!raw) return undefined;
-
-  // Revive dates
-  raw.createdAt = new Date(raw.createdAt);
-  raw.modifiedAt = new Date(raw.modifiedAt);
-
-  // Add formatVersion if missing (auto-migrate old projects)
-  // AND save the migration back to database
-  if (!raw.formatVersion) {
-    raw.formatVersion = 2;
-    // Save the migrated version back to database
-    const tx = db.transaction(PROJECTS_STORE_NAME, 'readwrite');
-    await tx.store.put(raw);
-    await tx.done;
+  const response = await fetch(`${DOCUMENTS_API_PATH}/${encodeURIComponent(id)}`);
+  if (response.status === 404) {
+    return undefined;
   }
+  await assertResponseOk(response);
 
-  return raw as ZineProject;
+  return reviveProject((await response.json()) as PersistedProject);
 }
 
 export async function getAllProjects(): Promise<ZineProject[]> {
-  const db = await getDb();
-  const projects = await db.getAll(PROJECTS_STORE_NAME);
-
-  // Migrate any projects missing formatVersion
-  const projectsToUpdate: any[] = [];
-
-  projects.forEach((p: any) => {
-    // Ensure dates are Date objects
-    p.createdAt = new Date(p.createdAt);
-    p.modifiedAt = new Date(p.modifiedAt);
-
-    // Add formatVersion if missing
-    if (!p.formatVersion) {
-      p.formatVersion = 2;
-      projectsToUpdate.push(p);
-    }
-  });
-
-  // Save any migrated projects back to database
-  if (projectsToUpdate.length > 0) {
-    const tx = db.transaction(PROJECTS_STORE_NAME, 'readwrite');
-    for (const project of projectsToUpdate) {
-      await tx.store.put(project);
-    }
-    await tx.done;
-  }
-
-  return projects;
+  const response = await fetch(DOCUMENTS_API_PATH);
+  await assertResponseOk(response);
+  const projects = (await response.json()) as PersistedProject[];
+  return projects.map(reviveProject);
 }
 
 export async function deleteProject(id: string): Promise<void> {
-  const db = await getDb();
-  const tx = db.transaction(PROJECTS_STORE_NAME, 'readwrite');
-  await tx.store.delete(id);
-  await tx.done;
+  const response = await fetch(`${DOCUMENTS_API_PATH}/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  await assertResponseOk(response);
 }
 
 export async function renameProject(id: string, newName: string): Promise<void> {
-  const db = await getDb();
-  const tx = db.transaction(PROJECTS_STORE_NAME, 'readwrite');
-  const project: any = await tx.store.get(id);
-  if (!project) return;
-  project.name = newName;
-  project.modifiedAt = new Date().toISOString();
-  await tx.store.put(project);
-  await tx.done;
+  const response = await fetch(`${DOCUMENTS_API_PATH}/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: newName }),
+  });
+  await assertResponseOk(response);
 }
 
 export async function deleteAllProjects(): Promise<void> {
-  const db = await getDb();
-  const tx = db.transaction(PROJECTS_STORE_NAME, 'readwrite');
-  await tx.store.clear();
-  await tx.done;
+  const response = await fetch(DOCUMENTS_API_PATH, { method: 'DELETE' });
+  await assertResponseOk(response);
 }
 
 export async function saveLastOpenProjectId(id: string): Promise<void> {

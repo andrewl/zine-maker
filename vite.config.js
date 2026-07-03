@@ -13,6 +13,10 @@ export default defineConfig({
         port: 5173,
         open: true,
         proxy: {
+            '/api': {
+                target: 'http://localhost:3000',
+                changeOrigin: true,
+            },
             // Dev-only RSS proxy to bypass CORS for feeds
             '/__rss_proxy__': {
                 target: 'http://localhost',
